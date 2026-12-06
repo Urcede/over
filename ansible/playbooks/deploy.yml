@@ -1,0 +1,43 @@
+---
+- name: Deploy Observability Stack
+  hosts: webservers
+  become: yes
+  vars:
+    project_dir: /opt/observability-stack
+
+  tasks:
+    - name: Install Docker
+      apt:
+        name:
+          - docker.io
+          - docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Start and enable Docker
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Create project directory
+      file:
+        path: "{{ project_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy project files
+      synchronize:
+        src: "{{ playbook_dir }}/../../"
+        dest: "{{ project_dir }}/"
+        rsync_opts:
+          - "--exclude=ansible"
+          - "--exclude=.git"
+          - "--exclude=*.tar.gz"
+      delegate_to: localhost
+
+    - name: Start stack with Docker Compose
+      community.docker.docker_compose_v2:
+        project_src: "{{ project_dir }}"
+        state: present
+        recreate: auto
