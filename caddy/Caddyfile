@@ -1,0 +1,8 @@
+:80 {
+	reverse_proxy backend-go:5000
+	encode gzip
+	log {
+		output stdout
+		format json
+	}
+}
