@@ -1,25 +1,33 @@
 # Observability Stack
 
-Полный стек мониторинга: Nginx + FastAPI + Prometheus + Grafana + Ansible.
+Полноценный стек для наблюдения (observability) с Go-бэкендом, PostgreSQL, Redis, Nginx, Prometheus, Grafana и Cloudflare Tunnel.
 
-## Что внутри
+## Состав
 
-- FastAPI-приложение с метриками
-- Nginx как reverse proxy
-- Prometheus + Grafana
-- node-exporter и cAdvisor
-- Ansible-плейбук для автоматического деплоя
+| Сервис       | Описание                          | Порт   |
+|--------------|-----------------------------------|--------|
+| **backend-go** | Go-бэкенд (основной)             | 5001   |
+| **nginx**      | Reverse proxy                    | 80     |
+| **postgres**   | База данных                      | 5432   |
+| **redis**      | Кэш / счётчики                   | 6379   |
+| **prometheus** | Сбор метрик                      | 9090   |
+| **grafana**    | Визуализация                     | 3000   |
+| **cadvisor**   | Метрики контейнеров              | —      |
+| **cloudflared**| Cloudflare Tunnel                | —      |
 
-## Пошаговый запуск
-
-### Локально (Docker Compose)
+## Быстрый старт
 
 ```bash
-# 1. Перейти в проект
+# Клонируем репозиторий
+git clone <твой-репозиторий>
 cd observability-stack
 
-# 2. Запустить
+# Создаём .env файл (пример)
+cp .env.example .env
+# Отредактируй .env — укажи пароли и токены
+
+# Запускаем весь стек
 docker compose up -d --build
 
-# 3. Проверить
+# Проверяем статус
 docker compose ps
