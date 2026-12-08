@@ -1,9 +1,30 @@
-__pycache__/
-*.pyc
-.venv/
+# Секреты и окружение
 .env
+.env.local
+*.env
+
+# Go
+backend-go/server
+backend-go/*.exe
+*.test
+*.out
+coverage.txt
+
+# Docker
 *.log
+
+# IDE
 .idea/
 .vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Volumes (если вдруг появятся локально)
+postgres-data/
+redis-data/
 prometheus-data/
 grafana-data/
