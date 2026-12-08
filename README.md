@@ -1,33 +1,26 @@
-# Observability Stack
+# Louis Armstrong Tribute Site
 
-Полноценный стек для наблюдения (observability) с Go-бэкендом, PostgreSQL, Redis, Nginx, Prometheus, Grafana и Cloudflare Tunnel.
+Публичный сайт в честь легенды джаза Луи Армстронга.  
+Под капотом — современный observability-стек на Go.
 
-## Состав
+## Публичная часть
 
-| Сервис       | Описание                          | Порт   |
-|--------------|-----------------------------------|--------|
-| **backend-go** | Go-бэкенд (основной)             | 5001   |
-| **nginx**      | Reverse proxy                    | 80     |
-| **postgres**   | База данных                      | 5432   |
-| **redis**      | Кэш / счётчики                   | 6379   |
-| **prometheus** | Сбор метрик                      | 9090   |
-| **grafana**    | Визуализация                     | 3000   |
-| **cadvisor**   | Метрики контейнеров              | —      |
-| **cloudflared**| Cloudflare Tunnel                | —      |
+- **Сайт**: http://localhost  
+  Красивая страница о Луи Армстронге.
+
+## Техническая часть (скрыта от обычных посетителей)
+
+| Сервис | Адрес | Описание |
+|--------|-------|----------|
+| Admin Dashboard | http://localhost/admin | Техническая панель |
+| Go Metrics | http://localhost/metrics | Prometheus-метрики |
+| Health | http://localhost/health | Health-check |
+| Grafana | http://localhost:3000 | Дашборды (admin/admin) |
+| Prometheus | http://localhost:9090 | Метрики |
+| Alloy | http://localhost:12345 | Сборщик логов |
 
 ## Быстрый старт
 
 ```bash
-# Клонируем репозиторий
-git clone <твой-репозиторий>
-cd observability-stack
-
-# Создаём .env файл (пример)
 cp .env.example .env
-# Отредактируй .env — укажи пароли и токены
-
-# Запускаем весь стек
-docker compose up -d --build
-
-# Проверяем статус
-docker compose ps
+# Отредактируй .env
