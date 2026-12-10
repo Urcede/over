@@ -1,0 +1,5 @@
+services:
+  backend-go:
+    build: !reset null
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE to the published image digest}
+    pull_policy: missing

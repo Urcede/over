@@ -1,35 +1,14 @@
-# go-mon
+# Go-бэкенд go-mon
 
-Минималистичный observability-стек на Go.
+Бэкенд слушает `:5000` внутри контейнера. Он создаёт таблицу `demo_visits` в PostgreSQL при старте и подключается к Redis. `/health` проверяет HTTP-процесс, `/ready` — подключения к PostgreSQL и Redis.
 
-Публичная страница — чистый тёмный лендинг.  
-Вся техническая часть (метрики, логи, дашборды) доступна отдельно.
-
-## Состав стека
-
-| Сервис            | Образ / Сборка          | Назначение                              | Порт(ы)     |
-|-------------------|-------------------------|-----------------------------------------|-------------|
-| **backend-go**    | `./backend-go`          | Go-бэкенд (метрики, health, визиты)    | 5001 → 5000 |
-| **caddy**         | `caddy:2-alpine`        | Reverse proxy                           | 80, 443     |
-| **postgres**      | `postgres:16-alpine`    | База данных                             | 5432        |
-| **redis**         | `redis:7-alpine`        | Кэш и счётчики                          | 6379        |
-| **redis-exporter**| `oliver006/redis_exporter` | Метрики Redis                        | 9121        |
-| **prometheus**    | `prom/prometheus`       | Сбор метрик                             | 9090        |
-| **grafana**       | `grafana/grafana`       | Дашборды                                | 3000        |
-| **loki**          | `grafana/loki`          | Хранение логов                          | 3100        |
-| **alloy**         | `grafana/alloy`         | Сбор логов из Docker                    | 12345       |
-| **cadvisor**      | `gcr.io/cadvisor/cadvisor` | Метрики контейнеров                  | —           |
-| **cloudflared**   | `cloudflare/cloudflared`| Cloudflare Tunnel (опционально)         | —           |
-
-## Структура проекта## Требования
-
-- Docker + Docker Compose
-- Файл `.env` с паролями (см. ниже)
-
-## Запуск
-
-### 1. Клонировать и перейти в проект
+Для запуска приложения с базами и мониторингом используйте [инструкцию для Ubuntu](../README.md). Для проверки кода установите Go 1.27.5 или новее и выполните команды в Bash из корня проекта.
 
 ```bash
-git clone <твой-репозиторий> go-mon
-cd go-mon <<EOF
+cd backend-go
+go mod verify
+go vet ./...
+go test -v ./...
+```
+
+Если запускаете бинарь отдельно от Compose с уже доступными базами, задайте `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_HOST`, `REDIS_PORT` и `REDIS_PASSWORD` в окружении. Для локальных адресов без Compose задайте хосты `127.0.0.1` с портами ваших экземпляров PostgreSQL и Redis. Для отладки используйте `go run .`.

@@ -1,0 +1,18 @@
+{
+  "title": "Overview",
+  "uid": "overview",
+  "tags": ["overview"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests",
+      "type": "stat",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+      "targets": [{"refId": "A", "expr": "sum(rate(http_requests_total[5m]))"}],
+      "datasource": {"type": "prometheus", "uid": "Prometheus"}
+    }
+  ]
+}

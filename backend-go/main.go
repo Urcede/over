@@ -4,9 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"html/template"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 
@@ -18,12 +22,17 @@ import (
 
 var (
 	pgHost     = getEnv("POSTGRES_HOST", "postgres")
+	pgPort     = getEnv("POSTGRES_PORT", "5432")
 	pgUser     = getEnv("POSTGRES_USER", "appuser")
 	pgPassword = getEnv("POSTGRES_PASSWORD", "")
 	pgDB       = getEnv("POSTGRES_DB", "appdb")
 
 	redisHost     = getEnv("REDIS_HOST", "redis")
+	redisPort     = getEnv("REDIS_PORT", "6379")
 	redisPassword = getEnv("REDIS_PASSWORD", "")
+
+	grafanaURL    = getEnv("GRAFANA_URL", "http://127.0.0.1:3000")
+	prometheusURL = getEnv("PROMETHEUS_URL", "http://127.0.0.1:9090")
 )
 
 var (
@@ -53,8 +62,14 @@ var rdb *redis.Client
 
 func main() {
 	var err error
-	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s sslmode=disable", pgHost, pgUser, pgPassword, pgDB)
-	db, err = sql.Open("postgres", dsn)
+	dsn := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(pgUser, pgPassword),
+		Host:     net.JoinHostPort(pgHost, pgPort),
+		Path:     "/" + pgDB,
+		RawQuery: "sslmode=disable&connect_timeout=5",
+	}
+	db, err = sql.Open("postgres", dsn.String())
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -63,29 +78,40 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err = db.PingContext(ctx); err != nil {
-		log.Fatal(err)
+		log.Fatalf("connect to PostgreSQL: %v", err)
 	}
 
-	db.Exec(`CREATE TABLE IF NOT EXISTS demo_visits (
+	if _, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS demo_visits (
 		id SERIAL PRIMARY KEY,
 		visitor_ip TEXT,
 		page TEXT,
 		visited_at TIMESTAMP DEFAULT NOW()
-	)`)
+	)`); err != nil {
+		log.Fatalf("initialize visits table: %v", err)
+	}
 
-	rdb = redis.NewClient(&redis.Options{Addr: redisHost + ":6379", Password: redisPassword})
-	rdb.Ping(ctx)
+	rdb = redis.NewClient(&redis.Options{Addr: net.JoinHostPort(redisHost, redisPort), Password: redisPassword, ContextTimeoutEnabled: true})
+	defer rdb.Close()
+	if err = rdb.Ping(ctx).Err(); err != nil {
+		log.Fatalf("connect to Redis: %v", err)
+	}
+	cancel()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", instrument("/", handleHome))
-	mux.HandleFunc("/admin", instrument("/admin", handleAdmin))
-	mux.HandleFunc("/health", instrument("/health", handleHealth))
-	mux.HandleFunc("/db", instrument("/db", handleDB))
-	mux.HandleFunc("/redis", instrument("/redis", handleRedis))
-	mux.Handle("/metrics", promhttp.Handler())
-
+	server := &http.Server{Addr: ":5000", Handler: newMux(), ReadHeaderTimeout: 5 * time.Second}
 	log.Println("go-mon listening on :5000")
-	log.Fatal(http.ListenAndServe(":5000", mux))
+	log.Fatal(server.ListenAndServe())
+}
+
+func newMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", instrument("/", handleHome))
+	mux.HandleFunc("GET /admin", instrument("/admin", handleAdmin))
+	mux.HandleFunc("GET /health", instrument("/health", handleHealth))
+	mux.HandleFunc("GET /ready", instrument("/ready", handleReady))
+	mux.HandleFunc("GET /db", instrument("/db", handleDB))
+	mux.HandleFunc("GET /redis", instrument("/redis", handleRedis))
+	mux.Handle("GET /metrics", promhttp.Handler())
+	return mux
 }
 
 func instrument(path string, next http.HandlerFunc) http.HandlerFunc {
@@ -109,8 +135,15 @@ func (s *statusWriter) WriteHeader(code int) {
 }
 
 func handleHome(w http.ResponseWriter, r *http.Request) {
-	db.Exec("INSERT INTO demo_visits (visitor_ip, page) VALUES ($1, $2)", r.RemoteAddr, "/")
-	rdb.Incr(r.Context(), "visits")
+	if r.Method == http.MethodGet {
+		if _, err := db.ExecContext(r.Context(), "INSERT INTO demo_visits (visitor_ip, page) VALUES ($1, $2)", r.RemoteAddr, "/"); err != nil {
+			dependencyError(w, "record PostgreSQL visit", err)
+			return
+		}
+		if err := rdb.Incr(r.Context(), "visits").Err(); err != nil {
+			log.Printf("increment Redis visits: %v", err)
+		}
+	}
 
 	html := `<!DOCTYPE html>
 <html lang="en">
@@ -150,18 +183,36 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(html))
 }
 
-func handleAdmin(w http.ResponseWriter, r *http.Request) {
-	visits, _ := rdb.Get(r.Context(), "visits").Result()
-	var count int
-	db.QueryRow("SELECT COUNT(*) FROM demo_visits").Scan(&count)
-
-	fmt.Fprintf(w, `<!DOCTYPE html><html><head><title>admin</title>
+var adminPage = template.Must(template.New("admin").Parse(`<!DOCTYPE html><html><head><title>admin</title>
 <style>body{background:#0a0a0a;color:#e8e8e8;font-family:system-ui;padding:40px;}a{color:#00add8;}</style></head>
 <body><h1>admin</h1>
-<p>redis visits: %s</p><p>postgres visits: %d</p>
-<p><a href="/metrics">metrics</a> · <a href="/health">health</a> · <a href="/db">db</a> · <a href="/redis">redis</a></p>
-<p><a href="http://localhost:3000">grafana</a> · <a href="http://localhost:9090">prometheus</a></p>
-</body></html>`, visits, count)
+<p>redis visits: {{.RedisVisits}}</p><p>postgres visits: {{.PostgresVisits}}</p>
+<p><a href="/metrics">metrics</a> · <a href="/health">health</a> · <a href="/ready">ready</a> · <a href="/db">db</a> · <a href="/redis">redis</a></p>
+<p><a href="{{.GrafanaURL}}">grafana</a> · <a href="{{.PrometheusURL}}">prometheus</a></p>
+</body></html>`))
+
+func handleAdmin(w http.ResponseWriter, r *http.Request) {
+	visits, err := redisVisits(r.Context())
+	if err != nil {
+		dependencyError(w, "read Redis visits", err)
+		return
+	}
+	var count int64
+	if err := db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM demo_visits").Scan(&count); err != nil {
+		dependencyError(w, "read PostgreSQL visits", err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	data := struct {
+		RedisVisits    string
+		PostgresVisits int64
+		GrafanaURL     string
+		PrometheusURL  string
+	}{visits, count, grafanaURL, prometheusURL}
+	if err := adminPage.Execute(w, data); err != nil {
+		log.Printf("render admin page: %v", err)
+	}
 }
 
 func handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -169,17 +220,50 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 }
 
+func handleReady(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		dependencyError(w, "check PostgreSQL readiness", err)
+		return
+	}
+	if err := rdb.Ping(ctx).Err(); err != nil {
+		dependencyError(w, "check Redis readiness", err)
+		return
+	}
+	handleHealth(w, r)
+}
+
 func handleDB(w http.ResponseWriter, r *http.Request) {
 	var v string
-	var c int
-	db.QueryRow("SELECT version()").Scan(&v)
-	db.QueryRow("SELECT COUNT(*) FROM demo_visits").Scan(&c)
+	var c int64
+	if err := db.QueryRowContext(r.Context(), "SELECT version(), COUNT(*) FROM demo_visits").Scan(&v, &c); err != nil {
+		dependencyError(w, "read PostgreSQL status", err)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"version": v, "visits": c})
 }
 
 func handleRedis(w http.ResponseWriter, r *http.Request) {
-	v, _ := rdb.Get(r.Context(), "visits").Result()
+	v, err := redisVisits(r.Context())
+	if err != nil {
+		dependencyError(w, "read Redis visits", err)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"visits": v})
+}
+
+func redisVisits(ctx context.Context) (string, error) {
+	v, err := rdb.Get(ctx, "visits").Result()
+	if errors.Is(err, redis.Nil) {
+		return "0", nil
+	}
+	return v, err
+}
+
+func dependencyError(w http.ResponseWriter, operation string, err error) {
+	log.Printf("%s: %v", operation, err)
+	http.Error(w, "Service unavailable", http.StatusServiceUnavailable)
 }

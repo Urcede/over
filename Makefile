@@ -1,7 +1,7 @@
-.PHONY: up down build logs test restart ps
+.PHONY: up down build logs test restart ps rebuild-go
 
 up:
-	docker compose up -d --build
+	docker compose up -d --build --wait --wait-timeout 180
 
 down:
 	docker compose down
@@ -13,7 +13,7 @@ logs:
 	docker compose logs -f
 
 test:
-	cd backend-go && go test -v
+	cd backend-go && go test -v ./...
 
 restart:
 	docker compose restart

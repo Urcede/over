@@ -6,3 +6,12 @@
 		format json
 	}
 }
+
+:8081 {
+	handle / {
+		reverse_proxy backend-go:5000
+	}
+	handle {
+		respond 404
+	}
+}

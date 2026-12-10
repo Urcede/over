@@ -1,43 +1,112 @@
 ---
-- name: Deploy Observability Stack
-  hosts: webservers
-  become: yes
+- name: Deploy a verified go-mon release
+  hosts: all
   vars:
     project_dir: /opt/observability-stack
+    release_dir: "{{ project_dir }}/releases/{{ release_sha }}-{{ backend_image.split('@sha256:')[-1] }}"
+    compose:
+      - docker
+      - compose
+      - --env-file
+      - "{{ project_dir }}/.env"
+      - --env-file
+      - .release.env
+      - -f
+      - docker-compose.yml
+      - -f
+      - docker-compose.release.yml
 
   tasks:
-    - name: Install Docker
-      apt:
-        name:
-          - docker.io
-          - docker-compose-plugin
-        state: present
-        update_cache: yes
+    - name: Validate release coordinates
+      ansible.builtin.assert:
+        that:
+          - release_sha is defined
+          - release_sha is match('^[a-f0-9]{40}$')
+          - backend_image is defined
+          - backend_image is match('^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$')
 
-    - name: Start and enable Docker
-      systemd:
-        name: docker
-        state: started
-        enabled: yes
+    - name: Check that the server environment file exists
+      ansible.builtin.stat:
+        path: "{{ project_dir }}/.env"
+      register: server_env
 
-    - name: Create project directory
-      file:
-        path: "{{ project_dir }}"
+    - name: Require an environment file prepared on the server
+      ansible.builtin.assert:
+        that:
+          - server_env.stat.isreg | default(false)
+          - server_env.stat.readable | default(false)
+        fail_msg: "Create {{ project_dir }}/.env before deploying. See the server setup in README.md."
+
+    - name: Check access to the Docker daemon
+      ansible.builtin.command: docker info
+      changed_when: false
+
+    - name: Create the versioned release directory
+      ansible.builtin.file:
+        path: "{{ release_dir }}"
         state: directory
         mode: '0755'
 
-    - name: Copy project files
-      synchronize:
-        src: "{{ playbook_dir }}/../../"
-        dest: "{{ project_dir }}/"
-        rsync_opts:
-          - "--exclude=ansible"
-          - "--exclude=.git"
-          - "--exclude=*.tar.gz"
-      delegate_to: localhost
+    - name: Copy Compose and service configuration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../{{ item }}"
+        dest: "{{ release_dir }}/"
+        mode: '0644'
+        directory_mode: '0755'
+      loop:
+        - docker-compose.yml
+        - docker-compose.release.yml
+        - caddy
+        - monitoring
 
-    - name: Start stack with Docker Compose
-      community.docker.docker_compose_v2:
-        project_src: "{{ project_dir }}"
-        state: present
-        recreate: auto
+    - name: Save the exact backend image digest
+      ansible.builtin.copy:
+        content: "BACKEND_IMAGE={{ backend_image }}\n"
+        dest: "{{ release_dir }}/.release.env"
+        mode: '0644'
+
+    - name: Validate effective Compose configuration
+      ansible.builtin.command:
+        argv: "{{ compose + ['config', '--quiet'] }}"
+        chdir: "{{ release_dir }}"
+      changed_when: false
+
+    - name: Find the previous successful release
+      ansible.builtin.stat:
+        path: "{{ project_dir }}/current"
+        follow: false
+      register: previous_release
+
+    - name: Activate the new release
+      block:
+        - name: Start the stack and wait for backend readiness
+          ansible.builtin.command:
+            argv: "{{ compose + ['up', '-d', '--no-build', '--wait', '--wait-timeout', '180'] }}"
+            chdir: "{{ release_dir }}"
+
+        - name: Verify the backend through Caddy
+          ansible.builtin.command:
+            argv: "{{ compose + ['exec', '-T', 'caddy', 'wget', '-qO-', 'http://127.0.0.1/ready'] }}"
+            chdir: "{{ release_dir }}"
+          register: caddy_ready
+          until: caddy_ready.rc == 0
+          retries: 5
+          delay: 2
+          changed_when: false
+
+        - name: Record the successful release
+          ansible.builtin.file:
+            src: "{{ release_dir }}"
+            path: "{{ project_dir }}/current"
+            state: link
+
+      rescue:
+        - name: Restore the previous release if available
+          ansible.builtin.command:
+            argv: "{{ compose + ['up', '-d', '--no-build', '--wait', '--wait-timeout', '180'] }}"
+            chdir: "{{ previous_release.stat.lnk_source }}"
+          when: previous_release.stat.islnk | default(false)
+
+        - name: Mark the deployment as failed
+          ansible.builtin.fail:
+            msg: "Release {{ release_sha }} failed. See the failed task output for details."

@@ -1,17 +1,22 @@
+name: go-mon
+
 services:
   backend-go:
     build: ./backend-go
-    container_name: backend-go
+    image: go-mon-backend:local
+    pull_policy: build
     restart: unless-stopped
     environment:
       POSTGRES_HOST: postgres
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-appuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-appdb}
       REDIS_HOST: redis
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      GRAFANA_URL: http://127.0.0.1:${GRAFANA_PORT:-3000}
+      PROMETHEUS_URL: http://127.0.0.1:${PROMETHEUS_PORT:-9090}
     ports:
-      - "5001:5000"
+      - "127.0.0.1:${BACKEND_PORT:-5001}:5000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -20,42 +25,38 @@ services:
     networks:
       - monitoring
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:5000/health"]
-      interval: 30s
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/ready"]
+      interval: 10s
       timeout: 5s
       retries: 3
       start_period: 15s
 
   caddy:
-    image: caddy:2-alpine
-    container_name: caddy
+    image: caddy:2.11.9-alpine
     ports:
-      - "80:80"
-      - "443:443"
+      - "127.0.0.1:${SITE_PORT:-8080}:80"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      - backend-go
+      backend-go:
+        condition: service_healthy
     networks:
       - monitoring
     restart: unless-stopped
 
   postgres:
     image: postgres:16-alpine
-    container_name: postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-appuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-appdb}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -64,85 +65,92 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: redis
     restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
     volumes:
       - redis-data:/data
     networks:
       - monitoring
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   redis-exporter:
-    image: oliver006/redis_exporter:latest
-    container_name: redis-exporter
+    image: oliver006/redis_exporter:v1.99.0
     environment:
-      REDIS_ADDR: redis:6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-    ports:
-      - "9121:9121"
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
     networks:
       - monitoring
     restart: unless-stopped
 
   prometheus:
-    image: prom/prometheus:latest
-    container_name: prometheus
+    image: prom/prometheus:v3.16.0
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     networks:
       - monitoring
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:latest
-    container_name: grafana
+    image: grafana/grafana:13.4.0
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
-      - GF_USERS_ALLOW_SIGN_UP=false
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
     networks:
       - monitoring
     restart: unless-stopped
+    depends_on:
+      - prometheus
+      - loki
 
   loki:
-    image: grafana/loki:latest
-    container_name: loki
+    image: grafana/loki:3.7.11
     ports:
-      - "3100:3100"
-    command: -config.file=/etc/loki/local-config.yaml
+      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
+    volumes:
+      - loki-data:/loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
     networks:
       - monitoring
     restart: unless-stopped
 
   alloy:
-    image: grafana/alloy:latest
-    container_name: alloy
+    image: grafana/alloy:v1.22.1
+    environment:
+      DOCKER_PROJECT_FILTER: com.docker.compose.project=${COMPOSE_PROJECT_NAME}
     volumes:
       - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
     command:
       - run
       - /etc/alloy/config.alloy
       - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
     ports:
-      - "12345:12345"
+      - "127.0.0.1:${ALLOY_PORT:-12345}:12345"
     networks:
       - monitoring
     restart: unless-stopped
@@ -150,8 +158,8 @@ services:
       - loki
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
-    container_name: cadvisor
+    image: ghcr.io/google/cadvisor:v0.61.1
+    profiles: [linux-metrics]
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -162,10 +170,14 @@ services:
     restart: unless-stopped
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
-    container_name: cloudflared
+    image: cloudflare/cloudflared:2026.12.0
+    profiles: [tunnel]
     restart: unless-stopped
-    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    command: ["tunnel", "--no-autoupdate", "run"]
+    depends_on:
+      - caddy
     networks:
       - monitoring
 
@@ -176,6 +188,8 @@ volumes:
   redis-data:
   caddy-data:
   caddy-config:
+  loki-data:
+  alloy-data:
 
 networks:
   monitoring:
