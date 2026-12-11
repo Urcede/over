@@ -50,8 +50,19 @@ jobs:
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "$BACKEND_IMAGE" backend-go
+      - name: Pull Compose service images
+        run: |
+          for attempt in 1 2 3 4; do
+            if docker compose --parallel 2 -f docker-compose.yml pull --ignore-buildable --policy missing; then
+              exit 0
+            fi
+            if (( attempt < 4 )); then
+              sleep "$((attempt * 10))"
+            fi
+          done
+          exit 1
       - name: Start stack
-        run: docker compose up -d --no-build --wait --wait-timeout 180
+        run: docker compose up -d --no-build --pull never --wait --wait-timeout 180
       - name: Check application and data stores
         run: |
           curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 --max-time 10 http://127.0.0.1:8080/ready | jq -e '.status == "ok"'
