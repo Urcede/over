@@ -95,6 +95,7 @@ services:
     image: prom/prometheus:v3.16.0
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/rules:/etc/prometheus/rules:ro
       - prometheus-data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -168,6 +169,25 @@ services:
     networks:
       - monitoring
     restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.12.0
+    profiles: [linux-metrics]
+    restart: unless-stopped
+    pid: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /:/host:ro,rslave
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.filesystem
+    networks: [monitoring]
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0

@@ -1,0 +1,31 @@
+{
+  "title": "Logs",
+  "uid": "logs",
+  "tags": [
+    "loki"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "title": "Container Logs",
+      "type": "logs",
+      "gridPos": {
+        "h": 18,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "{job=\"docker\"}"
+        }
+      ],
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      }
+    }
+  ]
+}

@@ -62,7 +62,7 @@ docker compose config --quiet && docker compose up -d --build --wait --wait-time
 docker compose ps
 ```
 
-Замените `/path/to/DevOps` на путь к папке проекта. Откройте [сайт](http://127.0.0.1:8080/) и [Grafana](http://127.0.0.1:3000/). В свежей установке с настройками из шаблона используйте `admin` и `local-grafana-change-me`. В меню **Dashboards** откройте папку **go-mon** с дашбордами **Overview** и **Go Backend**.
+Замените `/path/to/DevOps` на путь к папке проекта. Откройте [сайт](http://127.0.0.1:8080/) и [Grafana](http://127.0.0.1:3000/). В свежей установке с настройками из шаблона используйте `admin` и `local-grafana-change-me`. В меню **Dashboards** откройте папку **go-mon** с дашбордами **Overview**, **Go Backend**, **go-mon HTTP**, **Redis**, **Containers** и **Logs**. Для метрик контейнеров включите профиль `linux-metrics`.
 
 ### Открыть сайт и Grafana с другого компьютера
 
@@ -207,7 +207,7 @@ ln -sfn "$PWD" /opt/observability-stack/current
 
 ## Дополнительные профили
 
-- **cAdvisor на Ubuntu.** `docker compose --profile linux-metrics up -d --wait --wait-timeout 180`. Сервис читает cgroups и каталоги Ubuntu для сбора метрик контейнеров.
+- **Метрики Ubuntu и контейнеров.** `docker compose --profile linux-metrics up -d --wait --wait-timeout 180`. Профиль включает cAdvisor для контейнеров и Node Exporter для CPU, памяти и файловых систем хоста. Правила срабатывания видны в [Prometheus → Alerts](http://127.0.0.1:9090/alerts).
 - **Публичный домен через Cloudflare.** В панели Cloudflare создайте удалённо управляемый Tunnel, добавьте его токен в `.env` как `TUNNEL_TOKEN` и настройте публичный hostname с сервисом `http://caddy:8081`. Запустите `docker compose --profile tunnel up -d --wait --wait-timeout 180`. Через этот вход Caddy отдаёт главную страницу `/`. `/admin`, `/metrics` и остальные маршруты возвращают 404.
 
 Стек рассчитан на локальную разработку и демонстрацию на одном сервере. Мониторинг и служебные страницы привязаны к `127.0.0.1`. Для долговременной эксплуатации отдельно настройте резервные копии, хранение логов и контроль свободного места.
