@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Интерактивная экспозиция о людях эпохи викингов, их одежде, культуре и повседневной жизни.">
+  <meta name="theme-color" content="#141311">
+  <title>Эпоха викингов — Северная сага</title>
+  <link rel="icon" href="/museum-assets/mark.png" type="image/png">
+  <link rel="stylesheet" href="/museum-assets/museum.css">
+  <script src="/museum-assets/museum.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#timeline">К экспозиции</a>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="#" aria-label="Северная сага, главная">
+        <span class="brand-mark" aria-hidden="true">ᚠ</span>
+        <span>Северная сага</span>
+      </a>
+      <nav class="navigation" aria-label="Разделы сайта">
+        <a href="#timeline">Хронология</a>
+        <a href="#sources">Источники</a>
+      </nav>
+      <a class="masthead-action" href="#timeline">В экспозицию <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="main-title">
+      <div class="shell hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="gold-line"></span> Интерактивный музей</p>
+          <h1 id="main-title">Эпоха<br><em>викингов</em></h1>
+          <p class="hero-description">Триста лет истории Севера через людей, их одежду и повседневную жизнь.</p>
+          <a class="button button-primary" href="#timeline">Открыть хронологию <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="hero-date"><span aria-hidden="true">✦</span> 800 — 1100 гг.</p>
+      </div>
+    </section>
+
+    <section class="timeline-section" id="timeline" aria-labelledby="timeline-title">
+      <div class="shell">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow"><span class="gold-line"></span> Хронология</p>
+            <h2 id="timeline-title">Люди эпохи</h2>
+          </div>
+          <p>Выберите портрет, чтобы узнать, как жил человек своего времени.</p>
+        </div>
+
+        <div class="timeline" id="character-tabs" role="tablist" aria-label="Персонажи в хронологическом порядке"></div>
+        <noscript><p class="notice">Включите JavaScript, чтобы выбирать персонажей и сравнивать их. Исторический контекст и источники доступны ниже.</p></noscript>
+        <article class="exhibit" id="character-panel" role="tabpanel" tabindex="0" hidden>
+          <div class="exhibit-portrait">
+            <img id="character-image" width="512" height="512" alt="">
+            <span>Художественная реконструкция</span>
+          </div>
+          <div class="exhibit-information">
+            <p class="eyebrow" id="character-era"></p>
+            <h3 id="character-name"></h3>
+            <p class="exhibit-intro" id="character-intro"></p>
+            <dl class="facts">
+              <div><dt>Одежда</dt><dd id="fact-clothes"></dd></div>
+              <div><dt>Культура и быт</dt><dd id="fact-culture"></dd></div>
+              <div><dt>Отличительные черты</dt><dd id="fact-distinction"></dd></div>
+            </dl>
+            <div class="exhibit-actions">
+              <button class="button button-outline" id="open-comparison" type="button">Сравнить персонажей <span aria-hidden="true">↗</span></button>
+              <a class="text-link" id="character-source" target="_blank" rel="noopener noreferrer">Источник <span aria-hidden="true">↗</span></a>
+              <div class="exhibit-arrows" aria-label="Переход между персонажами">
+                <button id="previous-character" type="button" aria-label="Предыдущий персонаж">←</button>
+                <button id="next-character" type="button" aria-label="Следующий персонаж">→</button>
+              </div>
+            </div>
+          </div>
+          <section class="period-gallery" aria-labelledby="gallery-title">
+            <div class="gallery-header">
+              <h4 id="gallery-title">Иллюстрации периода</h4>
+              <p>Художественные реконструкции</p>
+            </div>
+            <div class="gallery-grid" id="gallery-grid"></div>
+          </section>
+        </article>
+      </div>
+    </section>
+
+    <section class="context" id="sources" aria-labelledby="sources-title">
+      <div class="shell context-grid">
+        <div>
+          <p class="eyebrow"><span class="gold-line"></span> Исторический контекст</p>
+          <h2 id="sources-title">Как читать экспозицию</h2>
+          <p>Персонажи собирательные. Портреты, предметы и сцены в галереях — художественные реконструкции, созданные для экспозиции. Археологические находки помогают судить о ремесле, торговле и деталях одежды. Полный облик человека часто приходится реконструировать.</p>
+          <p>793 год, когда произошёл набег на Линдисфарн, и 1066 год, когда состоялась битва при Стамфорд-Бридже, часто используют как условные границы эпохи. Диапазон 800–1100 позволяет увидеть и ранние походы, и переход к средневековой Скандинавии.</p>
+        </div>
+        <div>
+          <h3>Музеи и памятники</h3>
+          <ul class="source-list">
+            <li><a href="https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/" target="_blank" rel="noopener noreferrer">Национальный музей Дании <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://www.jorvikvikingcentre.co.uk/" target="_blank" rel="noopener noreferrer">Йорк эпохи викингов, JORVIK <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://whc.unesco.org/en/list/741/" target="_blank" rel="noopener noreferrer">Бирка и Ховгорден, ЮНЕСКО <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://whc.unesco.org/en/list/4/" target="_blank" rel="noopener noreferrer">Л’Анс-о-Медоуз, ЮНЕСКО <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://whc.unesco.org/en/list/697/" target="_blank" rel="noopener noreferrer">Йеллинг, ЮНЕСКО <span aria-hidden="true">↗</span></a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <a class="brand" href="#"><span class="brand-mark" aria-hidden="true">ᚠ</span><span>Северная сага</span></a>
+      <a class="text-link" href="#">Наверх <span aria-hidden="true">↑</span></a>
+    </div>
+  </footer>
+
+  <dialog class="comparison" id="comparison" aria-labelledby="comparison-title">
+    <div class="comparison-header">
+      <h2 id="comparison-title">Сравнение персонажей</h2>
+      <form method="dialog"><button class="close-button" aria-label="Закрыть сравнение" autofocus>×</button></form>
+    </div>
+    <div class="comparison-selects">
+      <label>Первый персонаж<select id="compare-first"></select></label>
+      <label>Второй персонаж<select id="compare-second"></select></label>
+    </div>
+    <div id="comparison-results" aria-live="polite"></div>
+  </dialog>
+  <dialog class="gallery-viewer" id="gallery-viewer" aria-labelledby="gallery-viewer-title">
+    <div class="gallery-viewer-toolbar">
+      <p class="eyebrow" id="gallery-position" aria-live="polite"></p>
+      <form method="dialog"><button class="close-button" aria-label="Закрыть иллюстрацию" autofocus>×</button></form>
+    </div>
+    <img id="gallery-viewer-image" width="768" height="341" alt="">
+    <div class="gallery-viewer-info">
+      <div>
+        <h2 id="gallery-viewer-title"></h2>
+        <p id="gallery-viewer-caption"></p>
+      </div>
+      <div class="exhibit-arrows" aria-label="Навигация по иллюстрациям">
+        <button id="gallery-previous" type="button" aria-label="Предыдущая иллюстрация">←</button>
+        <button id="gallery-next" type="button" aria-label="Следующая иллюстрация">→</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

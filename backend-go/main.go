@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -105,6 +106,7 @@ func main() {
 func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", instrument("/", handleHome))
+	mux.HandleFunc("GET /museum-assets/{name}", handleMuseumAsset)
 	mux.HandleFunc("GET /admin", instrument("/admin", handleAdmin))
 	mux.HandleFunc("GET /health", instrument("/health", handleHealth))
 	mux.HandleFunc("GET /ready", instrument("/ready", handleReady))
@@ -145,42 +147,23 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	html := `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>go-mon</title>
-<style>
-  :root { --bg:#0a0a0a; --fg:#e8e8e8; --muted:#888; --accent:#00add8; }
-  * { margin:0; padding:0; box-sizing:border-box; }
-  body {
-    background:var(--bg);
-    color:var(--fg);
-    font-family: system-ui, -apple-system, sans-serif;
-    min-height:100vh;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    text-align:center;
-  }
-  .wrap { max-width:640px; padding:40px 20px; }
-  h1 { font-size:4.5rem; font-weight:300; letter-spacing:-2px; }
-  h1 span { color:var(--accent); }
-  p { margin-top:16px; color:var(--muted); font-size:1.1rem; }
-  .meta { margin-top:48px; font-size:0.85rem; color:#555; }
-</style>
-</head>
-<body>
-  <div class="wrap">
-    <h1>go<span>-mon</span></h1>
-    <p>Minimal observability stack written in Go.</p>
-    <div class="meta">PostgreSQL · Redis · Prometheus · Grafana · Loki · Alloy</div>
-  </div>
-</body>
-</html>`
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(html))
+	w.Write(museumIndex)
+}
+
+//go:embed web/index.html
+var museumIndex []byte
+
+//go:embed web/assets/*
+var museumAssets embed.FS
+
+func handleMuseumAsset(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if name == "." || name == ".." {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFileFS(w, r, museumAssets, "web/assets/"+name)
 }
 
 var adminPage = template.Must(template.New("admin").Parse(`<!DOCTYPE html><html><head><title>admin</title>
