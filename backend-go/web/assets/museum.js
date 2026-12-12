@@ -241,7 +241,7 @@ function renderGallery(person) {
     image.height = 341;
     image.loading = "lazy";
     image.decoding = "async";
-    const expand = element("span", "gallery-expand", "↗");
+    const expand = element("span", "gallery-expand");
     expand.setAttribute("aria-hidden", "true");
     button.append(image, expand);
     button.addEventListener("click", () => {
