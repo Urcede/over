@@ -29,3 +29,29 @@ postgres-data/
 redis-data/
 prometheus-data/
 grafana-data/
+
+# Local environment and credentials
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Local backups and database dumps
+/backups/
+*.dump
+*.sql.gz
+*.tar.gz
+*.tgz
+
+# Local observability data
+loki-data/
+alloy-data/
+caddy-data/
+caddy-config/
+
+# Local Docker configuration
+/docker-compose.override.yml
