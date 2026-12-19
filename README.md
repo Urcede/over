@@ -190,22 +190,24 @@ Workflow находится в `.github/workflows/ci-cd.yml`.
 
 ### Проверить сервер и откатить релиз
 
-Для просмотра состояния на сервере зайдите в активный релиз и используйте оба Compose-файла. Чтобы открыть сайт или Grafana в браузере на другом компьютере, используйте SSH-туннель из раздела запуска на Ubuntu.
+Новые релизы используют один сегментированный файл `docker-compose.yml`. Для просмотра состояния зайдите в каталог активного релиза. Чтобы открыть сайт или Grafana в браузере на другом компьютере, используйте SSH-туннель из раздела запуска на Ubuntu.
 
 ```bash
 cd -P /opt/observability-stack/current
 docker compose --env-file /opt/observability-stack/.env --env-file .release.env \
-  -f docker-compose.yml -f docker-compose.release.yml ps
+  -f docker-compose.yml ps
 ```
 
-При необходимости отката сначала найдите предыдущий успешный релиз в `/opt/observability-stack/releases/`. Замените `PREVIOUS_RELEASE` на полное имя каталога. Compose повторно использует тома того же проекта.
+Для ручного отката на релиз с одним Compose-файлом найдите предыдущий успешный релиз в `/opt/observability-stack/releases/`. Замените `PREVIOUS_RELEASE` на полное имя каталога. Compose повторно использует тома того же проекта.
 
 ```bash
 cd /opt/observability-stack/releases/PREVIOUS_RELEASE
 docker compose --env-file /opt/observability-stack/.env --env-file .release.env \
-  -f docker-compose.yml -f docker-compose.release.yml up -d --no-build --wait --wait-timeout 180 && \
+  -f docker-compose.yml up -d --no-build --wait --wait-timeout 180 && \
 ln -sfn "$PWD" /opt/observability-stack/current
 ```
+
+Для ручного отката на релиз, развёрнутый до перехода на один Compose-файл, возьмите команду из README соответствующего коммита. В рабочей копии Git выполните `git show COMMIT_SHA:README.md`, подставив первые 40 символов имени каталога релиза вместо `COMMIT_SHA`.
 
 Если новый релиз не проходит проверку и есть предыдущий успешный релиз, Ansible пробует его восстановить. Откат меняет версию контейнера и конфигурацию. Резервное копирование данных выполняется отдельно.
 

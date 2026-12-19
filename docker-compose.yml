@@ -1,10 +1,11 @@
+# У каждого сервиса есть своя сеть, к которой подключаются его клиенты.
 name: go-mon
 
 services:
   backend-go:
     build: ./backend-go
-    image: go-mon-backend:local
-    pull_policy: build
+    image: ${BACKEND_IMAGE:-go-mon-backend:local}
+    pull_policy: ${BACKEND_PULL_POLICY:-build}
     restart: unless-stopped
     environment:
       POSTGRES_HOST: postgres
@@ -23,7 +24,9 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - monitoring
+      - backend-go-net
+      - postgres-net
+      - redis-net
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/ready"]
       interval: 10s
@@ -43,7 +46,8 @@ services:
       backend-go:
         condition: service_healthy
     networks:
-      - monitoring
+      - caddy-net
+      - backend-go-net
     restart: unless-stopped
 
   postgres:
@@ -61,7 +65,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - monitoring
+      - postgres-net
 
   redis:
     image: redis:7-alpine
@@ -72,7 +76,7 @@ services:
     volumes:
       - redis-data:/data
     networks:
-      - monitoring
+      - redis-net
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 10s
@@ -88,7 +92,8 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - monitoring
+      - redis-exporter-net
+      - redis-net
     restart: unless-stopped
 
   prometheus:
@@ -103,7 +108,11 @@ services:
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     networks:
-      - monitoring
+      - prometheus-net
+      - backend-go-net
+      - redis-exporter-net
+      - cadvisor-net
+      - node-exporter-net
     restart: unless-stopped
 
   grafana:
@@ -120,7 +129,9 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
     networks:
-      - monitoring
+      - grafana-net
+      - prometheus-net
+      - loki-net
     restart: unless-stopped
     depends_on:
       - prometheus
@@ -134,7 +145,7 @@ services:
       - loki-data:/loki
     command: ["-config.file=/etc/loki/local-config.yaml"]
     networks:
-      - monitoring
+      - loki-net
     restart: unless-stopped
 
   alloy:
@@ -153,7 +164,8 @@ services:
     ports:
       - "127.0.0.1:${ALLOY_PORT:-12345}:12345"
     networks:
-      - monitoring
+      - alloy-net
+      - loki-net
     restart: unless-stopped
     depends_on:
       - loki
@@ -167,7 +179,7 @@ services:
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
     networks:
-      - monitoring
+      - cadvisor-net
     restart: unless-stopped
 
   node-exporter:
@@ -187,7 +199,8 @@ services:
       - --collector.cpu
       - --collector.meminfo
       - --collector.filesystem
-    networks: [monitoring]
+    networks:
+      - node-exporter-net
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0
@@ -199,7 +212,8 @@ services:
     depends_on:
       - caddy
     networks:
-      - monitoring
+      - cloudflared-net
+      - caddy-net
 
 volumes:
   prometheus-data:
@@ -212,5 +226,32 @@ volumes:
   alloy-data:
 
 networks:
-  monitoring:
+  backend-go-net:
+    driver: bridge
+  caddy-net:
+    driver: bridge
+  postgres-net:
+    driver: bridge
+    internal: true
+  redis-net:
+    driver: bridge
+    internal: true
+  redis-exporter-net:
+    driver: bridge
+    internal: true
+  prometheus-net:
+    driver: bridge
+  grafana-net:
+    driver: bridge
+  loki-net:
+    driver: bridge
+  alloy-net:
+    driver: bridge
+  cadvisor-net:
+    driver: bridge
+    internal: true
+  node-exporter-net:
+    driver: bridge
+    internal: true
+  cloudflared-net:
     driver: bridge
