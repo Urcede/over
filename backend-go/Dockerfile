@@ -11,7 +11,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o server .
 
 FROM alpine:3.25
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache \
+    ca-certificates \
+    'busybox>=1.38.0-r12' \
+    'busybox-binsh>=1.38.0-r12' \
+    'ssl_client>=1.38.0-r12'
 WORKDIR /app
 COPY --from=builder /app/server .
 EXPOSE 5000

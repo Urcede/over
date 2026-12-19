@@ -28,16 +28,14 @@ jobs:
       matrix:
         include:
           - name: Test Go and start Compose
-            compose: docker-compose.yml
             profile: ''
           - name: Test segmented Compose with linux-metrics
-            compose: docker-compose.segmented.yml
             profile: linux-metrics
     env:
-      COMPOSE_BASE: ${{ matrix.compose }}
-      COMPOSE_FILE: ${{ matrix.compose }}:docker-compose.release.yml
+      COMPOSE_FILE: docker-compose.yml
       COMPOSE_PROFILES: ${{ matrix.profile }}
       BACKEND_IMAGE: go-mon-backend:ci
+      BACKEND_PULL_POLICY: missing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,10 +51,11 @@ jobs:
           go mod verify
           go vet -mod=readonly ./...
           go test -mod=readonly -v ./...
-      - name: Validate Compose files and build backend image
+      - name: Validate Compose and build backend image
         run: |
           cp .env.example .env
-          docker compose -f "$COMPOSE_BASE" --profile linux-metrics --profile tunnel config --quiet
+          BACKEND_IMAGE= BACKEND_PULL_POLICY= \
+            docker compose --profile linux-metrics --profile tunnel config --quiet
           docker compose config --quiet
           docker build \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
@@ -65,7 +64,7 @@ jobs:
       - name: Pull Compose service images
         run: |
           for attempt in 1 2 3 4; do
-            if docker compose --parallel 2 -f "$COMPOSE_BASE" pull --ignore-buildable --policy missing; then
+            if docker compose --parallel 2 pull --ignore-buildable --policy missing; then
               exit 0
             fi
             if (( attempt < 4 )); then

@@ -13,8 +13,7 @@
       - .release.env
       - -f
       - docker-compose.yml
-      - -f
-      - docker-compose.release.yml
+    legacy_compose_override: docker-compose.release.yml
 
   tasks:
     - name: Validate release coordinates
@@ -55,13 +54,14 @@
         directory_mode: '0755'
       loop:
         - docker-compose.yml
-        - docker-compose.release.yml
         - caddy
         - monitoring
 
     - name: Save the exact backend image digest
       ansible.builtin.copy:
-        content: "BACKEND_IMAGE={{ backend_image }}\n"
+        content: |
+          BACKEND_IMAGE={{ backend_image }}
+          BACKEND_PULL_POLICY=missing
         dest: "{{ release_dir }}/.release.env"
         mode: '0644'
 
@@ -101,9 +101,18 @@
             state: link
 
       rescue:
+        - name: Check whether the previous release uses the legacy Compose override
+          ansible.builtin.stat:
+            path: "{{ previous_release.stat.lnk_source }}/{{ legacy_compose_override }}"
+          register: previous_compose_override
+          when: previous_release.stat.islnk | default(false)
+
         - name: Restore the previous release if available
           ansible.builtin.command:
-            argv: "{{ compose + ['up', '-d', '--no-build', '--wait', '--wait-timeout', '180'] }}"
+            argv: >-
+              {{ compose
+                 + (['-f', legacy_compose_override] if previous_compose_override.stat.isreg | default(false) else [])
+                 + ['up', '-d', '--no-build', '--wait', '--wait-timeout', '180'] }}
             chdir: "{{ previous_release.stat.lnk_source }}"
           when: previous_release.stat.islnk | default(false)
 
