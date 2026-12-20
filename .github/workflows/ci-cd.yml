@@ -7,9 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Deploy the verified image to the Linux server
+        description: Deploy the selected published release to the Linux server
         type: boolean
         default: false
+      release_sha:
+        description: Full commit SHA of a release published from main
+        type: string
+      release_digest:
+        description: 'Published image digest (sha256:...)'
+        type: string
 
 permissions:
   contents: read
@@ -20,6 +26,7 @@ defaults:
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_dispatch' || (!inputs.deploy && inputs.release_sha == '' && inputs.release_digest == '')
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -54,7 +61,7 @@ jobs:
       - name: Validate Compose and build backend image
         run: |
           cp .env.example .env
-          BACKEND_IMAGE= BACKEND_PULL_POLICY= \
+          BACKEND_IMAGE='' BACKEND_PULL_POLICY='' \
             docker compose --profile linux-metrics --profile tunnel config --quiet
           docker compose config --quiet
           docker build \
@@ -97,7 +104,7 @@ jobs:
           docker compose exec -T alloy alloy validate /etc/alloy/config.alloy
           docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
-          for attempt in {1..30}; do
+          for (( attempt=1; attempt<=30; attempt++ )); do
             if curl -fsSG --max-time 5 http://127.0.0.1:9090/api/v1/query \
               --data-urlencode 'query=(up{job="backend-go"} == 1) and on() (redis_up == 1)' \
               | jq -e '.data.result | length > 0' \
@@ -117,7 +124,7 @@ jobs:
         if: matrix.profile == 'linux-metrics'
         run: |
           query='(count(container_memory_usage_bytes{job="cadvisor"}) > 0) and on() (count(node_cpu_seconds_total{job="node-exporter"}) > 0)'
-          for attempt in {1..30}; do
+          for (( attempt=1; attempt<=30; attempt++ )); do
             if curl -fsSG --max-time 5 http://127.0.0.1:9090/api/v1/query \
               --data-urlencode "query=$query" \
               | jq -e '.status == "success" and (.data.result | length > 0)' > /dev/null; then
@@ -178,29 +185,88 @@ jobs:
           docker push "$tag"
           image=$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")
           printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
-          printf 'Image: `%s`\n' "$image" >> "$GITHUB_STEP_SUMMARY"
+          printf "Image: \`%s\`\n" "$image" >> "$GITHUB_STEP_SUMMARY"
+
+  select_release:
+    name: Verify the selected published release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.deploy || inputs.release_sha != '' || inputs.release_digest != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      packages: read
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+      image: ${{ steps.release.outputs.image }}
+    steps:
+      - name: Check main CI and GHCR digest
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          RELEASE_DIGEST: ${{ inputs.release_digest }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo '::error::Set a full release SHA and an image digest (sha256:...).'
+            exit 1
+          fi
+
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci-cd.yml \
+            --event push --branch main --commit "$RELEASE_SHA" --status success \
+            --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run_id" ]]; then
+            echo '::error::No successful CI/CD push run on main for this release SHA.'
+            exit 1
+          fi
+
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}-backend"
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          actual_digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' \
+            "$repository:sha-$RELEASE_SHA")
+          if [[ "$actual_digest" != "$RELEASE_DIGEST" ]]; then
+            echo '::error::The image digest does not match the SHA tag in GHCR.'
+            exit 1
+          fi
+
+          printf 'sha=%s\nimage=%s@%s\n' "$RELEASE_SHA" "$repository" "$RELEASE_DIGEST" >> "$GITHUB_OUTPUT"
+          printf 'Verified release %s against CI/CD run %s\n' "$RELEASE_SHA" "$run_id"
 
   deploy:
     name: Deploy to Linux with Ansible
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy
-    needs: publish
+    needs: select_release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: production
+    permissions:
+      contents: read
+      id-token: write
     concurrency:
       group: go-mon-production
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.select_release.outputs.sha }}
           persist-credentials: false
       - name: Install Ansible
         run: |
           python3 -m venv "$RUNNER_TEMP/ansible"
           "$RUNNER_TEMP/ansible/bin/pip" install 'ansible-core>=2.21,<2.22'
+      - name: Join Tailscale
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:gha-go-mon-deploy
+          ping: ${{ vars.DEPLOY_HOST }}
+          use-cache: 'false'
       - name: Deploy the verified digest over SSH
         env:
-          BACKEND_IMAGE: ${{ needs.publish.outputs.image }}
+          BACKEND_IMAGE: ${{ needs.select_release.outputs.image }}
+          RELEASE_SHA: ${{ needs.select_release.outputs.sha }}
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
@@ -217,5 +283,5 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > "$RUNNER_TEMP/deploy-key"
           ANSIBLE_HOST_KEY_CHECKING=True "$RUNNER_TEMP/ansible/bin/ansible-playbook" \
             --inventory "$DEPLOY_HOST," --user "$DEPLOY_USER" --private-key "$RUNNER_TEMP/deploy-key" \
-            --extra-vars "backend_image=$BACKEND_IMAGE release_sha=$GITHUB_SHA ansible_port=${DEPLOY_PORT:-22}" \
+            --extra-vars "backend_image=$BACKEND_IMAGE release_sha=$RELEASE_SHA ansible_port=${DEPLOY_PORT:-22}" \
             ansible/playbooks/deploy.yml
