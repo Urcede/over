@@ -1,4 +1,6 @@
 # Секреты и окружение
+telegram-token
+alertmanager.yml
 .env
 .env.local
 *.env

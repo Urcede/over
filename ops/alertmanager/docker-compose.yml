@@ -1,0 +1,30 @@
+services:
+  alertmanager:
+    image: prom/alertmanager:v0.31.1
+    container_name: go-mon-alertmanager
+    restart: unless-stopped
+    user: "65534:65534"
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+      - '--cluster.listen-address='
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./telegram-token:/etc/alertmanager/telegram-token:ro
+      - alertmanager-data:/alertmanager
+    ports:
+      - "127.0.0.1:19093:9093"
+    networks:
+      - prometheus-net
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+networks:
+  prometheus-net:
+    external: true
+    name: go-mon-next_prometheus-net
+
+volumes:
+  alertmanager-data:

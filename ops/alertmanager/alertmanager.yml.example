@@ -1,0 +1,26 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: telegram
+  group_by: ['alertname', 'instance']
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 3h
+
+receivers:
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /etc/alertmanager/telegram-token
+        chat_id: 1  # Replace with the actual numeric Telegram chat ID on the server.
+        send_resolved: true
+        parse_mode: HTML
+        message: |
+          {{ if eq .Status "firing" }}🔴 <b>ПРОБЛЕМА</b>{{ else }}🟢 <b>ВОССТАНОВЛЕНО</b>{{ end }}
+
+          🖥 <b>Сервер:</b> server101
+          {{ range .Alerts }}
+          📌 <b>Событие:</b> {{ .Labels.alertname }}
+          ⚠️ <b>Уровень:</b> {{ .Labels.severity }}
+          📝 {{ .Annotations.summary }}
+          {{ end }}

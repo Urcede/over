@@ -1,0 +1,86 @@
+groups:
+  - name: infrastructure-alerts
+    rules:
+      - alert: HighCPUUsage
+        expr: |
+          100 - (avg(rate(node_cpu_seconds_total{job="node-exporter",mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          instance: server101
+          severity: warning
+        annotations:
+          summary: 'Высокая нагрузка CPU: {{ $value | printf "%.1f" }}%'
+
+      - alert: CriticalCPUUsage
+        expr: |
+          100 - (avg(rate(node_cpu_seconds_total{job="node-exporter",mode="idle"}[2m])) * 100) > 95
+        for: 2m
+        labels:
+          instance: server101
+          severity: critical
+        annotations:
+          summary: 'Критическая нагрузка CPU: {{ $value | printf "%.1f" }}%'
+
+      - alert: HighMemoryUsage
+        expr: |
+          100 * (1 - node_memory_MemAvailable_bytes{job="node-exporter"} / node_memory_MemTotal_bytes{job="node-exporter"}) > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Высокое потребление RAM: {{ $value | printf "%.1f" }}%'
+
+      - alert: CriticalMemoryUsage
+        expr: |
+          100 * (1 - node_memory_MemAvailable_bytes{job="node-exporter"} / node_memory_MemTotal_bytes{job="node-exporter"}) > 95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Критическое потребление RAM: {{ $value | printf "%.1f" }}%'
+
+      - alert: CriticalDiskSpace
+        expr: |
+          100 * node_filesystem_avail_bytes{job="node-exporter",mountpoint="/"} / node_filesystem_size_bytes{job="node-exporter",mountpoint="/"} < 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Критически мало места на диске. Свободно {{ $value | printf "%.1f" }}%'
+
+      - alert: RedisUnavailable
+        expr: |
+          redis_up{job="redis-exporter"} == 0 or absent(redis_up{job="redis-exporter"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Redis недоступен или отсутствуют его метрики'
+
+      - alert: NodeExporterDown
+        expr: |
+          up{job="node-exporter"} == 0 or absent(up{job="node-exporter"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Node Exporter недоступен. Метрики Ubuntu не поступают'
+
+      - alert: CadvisorDown
+        expr: |
+          up{job="cadvisor"} == 0 or absent(up{job="cadvisor"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'cAdvisor недоступен. Мониторинг контейнеров нарушен'
+
+      - alert: HighHTTPErrorRate
+        expr: |
+          (100 * sum(rate(http_requests_total{job="backend-go",status=~"5.."}[5m])) / sum(rate(http_requests_total{job="backend-go"}[5m]))) > 5
+        for: 3m
+        labels:
+          instance: server101
+          severity: critical
+        annotations:
+          summary: 'Высокий процент HTTP-ошибок 5xx: {{ $value | printf "%.1f" }}%'

@@ -14,6 +14,7 @@
       - -f
       - docker-compose.yml
     legacy_compose_override: docker-compose.release.yml
+    server101: "{{ ansible_facts['hostname'] == 'server101' }}"
 
   tasks:
     - name: Validate release coordinates
@@ -57,6 +58,20 @@
         - caddy
         - monitoring
 
+    - name: Enable the server101 monitoring configuration
+      when: server101 | bool
+      block:
+        - name: Install Linux and go-mon-next rules alongside the common rules
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../../monitoring/prometheus/server101/rules/"
+            dest: "{{ release_dir }}/monitoring/prometheus/rules/"
+            mode: '0644'
+
+        - name: Discover the existing Alertmanager on the Prometheus network
+          ansible.builtin.blockinfile:
+            path: "{{ release_dir }}/monitoring/prometheus/prometheus.yml"
+            block: "{{ lookup('file', playbook_dir + '/../../monitoring/prometheus/server101/alerting.yml') }}"
+
     - name: Save the exact backend image digest
       ansible.builtin.copy:
         content: |
@@ -92,6 +107,26 @@
           until: caddy_ready.rc == 0
           retries: 5
           delay: 2
+          changed_when: false
+
+        - name: Find the published Prometheus port on server101
+          ansible.builtin.command:
+            argv: "{{ compose + ['port', 'prometheus', '9090'] }}"
+            chdir: "{{ release_dir }}"
+          register: prometheus_binding
+          when: server101 | bool
+          changed_when: false
+
+        - name: Check server101 monitoring before promoting the release
+          ansible.builtin.script:
+            cmd: "{{ playbook_dir }}/../../scripts/check-alerts.py --port {{ prometheus_binding.stdout.split(':')[-1] | int }}"
+            executable: python3
+            chdir: "{{ release_dir }}"
+          register: monitoring_check
+          until: monitoring_check is succeeded
+          retries: 12
+          delay: 5
+          when: server101 | bool
           changed_when: false
 
         - name: Record the successful release
