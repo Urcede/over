@@ -1,0 +1,7 @@
+alerting:
+  alertmanagers:
+    - dns_sd_configs:
+        - names: ['alertmanager']
+          type: A
+          port: 9093
+          refresh_interval: 30s

@@ -1,0 +1,119 @@
+groups:
+  - name: docker-container-alerts
+    rules:
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="alloy",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: alloy
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера alloy более двух минут'
+          summary: 'Контроль доступности контейнера alloy'
+
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="backend-go",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: backend-go
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера backend-go более двух минут'
+          summary: 'Контроль доступности контейнера backend-go'
+
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="caddy",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: caddy
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера caddy более двух минут'
+          summary: 'Контроль доступности контейнера caddy'
+
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="grafana",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: grafana
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера grafana более двух минут'
+          summary: 'Контроль доступности контейнера grafana'
+
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="loki",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: loki
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера loki более двух минут'
+          summary: 'Контроль доступности контейнера loki'
+
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="node-exporter",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: node-exporter
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера node-exporter более двух минут'
+          summary: 'Контроль доступности контейнера node-exporter'
+
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="postgres",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: postgres
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера postgres более двух минут'
+          summary: 'Контроль доступности контейнера postgres'
+
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="redis",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: redis
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера redis более двух минут'
+          summary: 'Контроль доступности контейнера redis'
+
+      - alert: ContainerDown
+        expr: |
+          absent_over_time(container_last_seen{container_label_com_docker_compose_project="go-mon-next",container_label_com_docker_compose_service="redis-exporter",job="cadvisor"}[1m])
+          and on () (max(up{job="cadvisor"}) == 1)
+        for: 1m
+        labels:
+          container: redis-exporter
+          instance: server101
+          severity: critical
+        annotations:
+          description: 'cAdvisor не получает метрики контейнера redis-exporter более двух минут'
+          summary: 'Контроль доступности контейнера redis-exporter'
